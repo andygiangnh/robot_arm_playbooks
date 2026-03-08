@@ -1,0 +1,29 @@
+---
+- name: Setup Remote Desktop Clients (Remmina & xfreerdp)
+  hosts: localhost
+  become: yes
+
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+
+    - name: Install Remmina and RDP plugin
+      apt:
+        name:
+          - remmina
+          - remmina-plugin-rdp
+          - remmina-plugin-secret
+        state: present
+
+    - name: Install FreeRDP (CLI client)
+      apt:
+        name: freerdp2-x11
+        state: present
+
+    - name: Display connection instructions
+      debug:
+        msg:
+          - "Setup Complete! You can now connect using either:"
+          - "1. GUI: Search for 'Remmina' in your applications."
+          - "2. CLI: Run 'xfreerdp /v:<TARGET_IP> /u:<USERNAME> /dynamic-resolution'"

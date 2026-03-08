@@ -1,0 +1,119 @@
+---
+- name: Setup Robot Arm Environment (Docker and ROS2 Humble)
+  hosts: localhost
+  become: yes
+  gather_facts: no
+  vars:
+    ansible_distribution_release: jammy
+    current_user: "{{ lookup('env', 'USER') }}"
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+
+    - name: Perform full system upgrade
+      apt:
+        upgrade: dist
+        update_cache: yes
+
+    - name: Install common dependencies
+      apt:
+        name:
+          - git
+          - curl
+          - gnupg2
+          - lsb-release
+          - software-properties-common
+          - ca-certificates
+          - python3-pip
+        state: present
+
+    # --- Docker Installation ---
+    - name: Add Docker's GPG key
+      apt_key:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        state: present
+
+    - name: Add Docker repository
+      apt_repository:
+        repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        state: present
+
+    - name: Install Docker Engine
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: yes
+
+    - name: Ensure Docker service is started and enabled
+      service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Add current user to docker group
+      user:
+        name: "{{ current_user }}"
+        groups: docker
+        append: yes
+
+    # --- VS Code Installation ---
+    - name: Add Microsoft GPG key
+      apt_key:
+        url: https://packages.microsoft.com/keys/microsoft.asc
+        state: present
+
+    - name: Add VS Code repository
+      apt_repository:
+        repo: "deb [arch=amd64] https://packages.microsoft.com/repos/vscode stable main"
+        state: present
+
+    - name: Install VS Code
+      apt:
+        name: code
+        state: present
+        update_cache: yes
+
+    - name: Install bpytop
+      apt:
+        name: bpytop
+        state: present
+
+    # --- ROS2 Humble Installation ---
+    - name: Ensure locale is UTF-8
+      locale_gen:
+        name: en_US.UTF-8
+        state: present
+
+    - name: Add ROS2 GPG key
+      apt_key:
+        url: https://raw.githubusercontent.com/ros/rosdistro/master/ros.key
+        state: present
+
+    - name: Add ROS2 repository
+      apt_repository:
+        repo: "deb [arch=amd64] http://packages.ros.org/ros2/ubuntu {{ ansible_distribution_release }} main"
+        state: present
+
+    - name: Install ROS2 Humble Desktop
+      apt:
+        name: ros-humble-desktop
+        state: present
+        update_cache: yes
+
+    - name: Install ROS2 development tools
+      apt:
+        name: ros-dev-tools
+        state: present
+
+    - name: Check if ROS2 setup is in .bashrc
+      lineinfile:
+        path: "~/.bashrc"
+        line: "source /opt/ros/humble/setup.bash"
+        state: present
+      become: no

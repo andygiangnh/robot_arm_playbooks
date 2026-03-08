@@ -1,0 +1,56 @@
+---
+- name: Clone and Build ROS2 Workspace
+  hosts: localhost
+  gather_facts: no
+  vars:
+    # --- UPDATE THIS URL ---
+    repo_url: "https://github.com/ros2/demos.git"
+    workspace_path: "{{ lookup('env', 'HOME') }}/robot_ws"
+    ros_distro: humble
+
+  tasks:
+    - name: Ensure workspace src directory exists
+      file:
+        path: "{{ workspace_path }}/src"
+        state: directory
+        mode: '0755'
+
+    - name: Clone the repository
+      git:
+        repo: "{{ repo_url }}"
+        dest: "{{ workspace_path }}/src/project_repo"
+        version: "{{ ros_distro }}" # Often repos have branches named after the distro
+      ignore_errors: yes # In case the branch doesn't exist, it will fall back to default
+
+    - name: Initialize rosdep (global)
+      become: yes
+      command: rosdep init
+      register: rosdep_init_result
+      failed_when: false
+      changed_when: "'already exists' not in rosdep_init_result.stderr"
+
+    - name: Update rosdep (as root for the install task)
+      become: yes
+      command: rosdep update
+      changed_when: false
+
+    - name: Update rosdep (as current user for local development)
+      command: rosdep update
+      changed_when: false
+
+    - name: Install workspace dependencies using rosdep
+      become: yes
+      shell: |
+        source /opt/ros/{{ ros_distro }}/setup.bash
+        rosdep install --from-paths src --ignore-src -y --rosdistro {{ ros_distro }}
+      args:
+        chdir: "{{ workspace_path }}"
+        executable: /bin/bash
+
+    - name: Build the workspace with colcon
+      shell: |
+        source /opt/ros/{{ ros_distro }}/setup.bash
+        colcon build --symlink-install | tee build.log
+      args:
+        chdir: "{{ workspace_path }}"
+        executable: /bin/bash

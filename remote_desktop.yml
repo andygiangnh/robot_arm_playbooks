@@ -1,0 +1,55 @@
+---
+- name: Enable Remote Desktop (XRDP)
+  hosts: localhost
+  become: yes
+  vars:
+    current_user: "{{ lookup('env', 'USER') }}"
+
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+
+    - name: Install XRDP
+      apt:
+        name: xrdp
+        state: present
+
+    - name: Ensure xrdp service is started and enabled
+      service:
+        name: xrdp
+        state: started
+        enabled: yes
+
+    - name: Add xrdp user to ssl-cert group
+      user:
+        name: xrdp
+        groups: ssl-cert
+        append: yes
+
+    - name: Configure polkit to allow color management without password prompt
+      copy:
+        content: |
+          polkit.addRule(function(action, subject) {
+              if ((action.id == "org.freedesktop.color-manager.create-device" ||
+                   action.id == "org.freedesktop.color-manager.create-profile" ||
+                   action.id == "org.freedesktop.packagekit.system-sources-refresh" ||
+                   action.id == "org.freedesktop.packagekit.system-network-proxy-configure") &&
+                  subject.isInGroup("{{ current_user }}")) {
+                  return polkit.Result.YES;
+              }
+          });
+        dest: /etc/polkit-1/localauthority/50-local.d/45-allow-colormgr.pkla
+      when: ansible_distribution_version == "22.04"
+      ignore_errors: yes # Polkit structure can vary, this is for standard Ubuntu
+
+    - name: Allow RDP port in UFW (if enabled)
+      ufw:
+        rule: allow
+        port: '3389'
+        proto: tcp
+
+    - name: Restart xrdp service
+      service:
+        name: xrdp
+        state: restarted
